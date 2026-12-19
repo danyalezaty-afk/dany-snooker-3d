@@ -1,0 +1,142 @@
+
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dany Snooker 3D</title>
+<style>
+body{margin:0;background:#101820;color:white;font-family:Arial;text-align:center}
+h2{margin:12px}
+p{font-size:14px}
+#game{width:100%;height:75vh;display:block;touch-action:none}
+</style>
+</head>
+<body>
+<h2>🎱 Dany Snooker 3D</h2>
+<p>برای نشانه‌گیری روی میز ضربه بزن</p>
+<div id="game"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const container=document.getElementById('game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101820);
+
+const camera=new THREE.PerspectiveCamera(45,container.clientWidth/container.clientHeight,0.1,100);
+camera.position.set(0,10,12);
+camera.lookAt(0,0,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(container.clientWidth,container.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x333333,2));
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(2,8,5);
+scene.add(light);
+
+const table=new THREE.Mesh(
+ new THREE.BoxGeometry(10,0.5,5),
+ new THREE.MeshStandardMaterial({color:0x075b35})
+);
+table.position.y=-0.3;
+scene.add(table);
+
+const railMat=new THREE.MeshStandardMaterial({color:0x542b16});
+function rail(x,z,w,d){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.45,d),railMat);
+ m.position.set(x,0,z);scene.add(m);
+}
+rail(0,2.65,10.5,0.3);
+rail(0,-2.65,10.5,0.3);
+rail(5.15,0,0.3,5);
+rail(-5.15,0,0.3,5);
+
+const balls=[];
+const colors=[0xffffff,0xff0000,0xff0000,0xff0000,0xff0000,
+0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,
+0xffff00,0x0000ff,0xff8800,0x800080,0x008888,0x8b4513];
+
+function addBall(x,z,color){
+ const mesh=new THREE.Mesh(
+  new THREE.SphereGeometry(0.16,24,24),
+  new THREE.MeshStandardMaterial({color,roughness:0.25})
+ );
+ mesh.position.set(x,0.12,z);
+ scene.add(mesh);
+ balls.push({mesh,x,z,vx:0,vz:0});
+}
+addBall(-3.4,0,0xffffff);
+let n=0;
+for(let row=0;row<5;row++){
+ for(let col=0;col<=row;col++){
+  addBall(1.5+row*0.34,-row*0.18+col*0.36,0xff0000);
+ }
+}
+addBall(0,0,0xffff00);
+addBall(-1,1,0x0000ff);
+addBall(-1,-1,0xff8800);
+
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+const tablePlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const hit=new THREE.Vector3();
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+ const cue=balls[0];
+ if(balls.some(b=>Math.hypot(b.vx,b.vz)>0.02))return;
+ const rect=renderer.domElement.getBoundingClientRect();
+ pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
+ pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ if(raycaster.ray.intersectPlane(tablePlane,hit)){
+  let dx=hit.x-cue.x,dz=hit.z-cue.z;
+  const len=Math.hypot(dx,dz);
+  if(len>0.2){
+   cue.vx=dx/len*0.22;
+   cue.vz=dz/len*0.22;
+  }
+ }
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+ for(let i=0;i<balls.length;i++){
+  const a=balls[i];
+  a.x+=a.vx;a.z+=a.vz;
+  a.vx*=0.985;a.vz*=0.985;
+  if(Math.abs(a.x)>4.75){a.vx*=-0.85;a.x=Math.sign(a.x)*4.75;}
+  if(Math.abs(a.z)>2.25){a.vz*=-0.85;a.z=Math.sign(a.z)*2.25;}
+  for(let j=i+1;j<balls.length;j++){
+   const b=balls[j];
+   let dx=b.x-a.x,dz=b.z-a.z;
+   let d=Math.hypot(dx,dz);
+   if(d>0&&d<0.32){
+    let nx=dx/d,nz=dz/d;
+    let speed=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;
+    if(speed>0){
+     a.vx-=speed*nx;a.vz-=speed*nz;
+     b.vx+=speed*nx;b.vz+=speed*nz;
+    }
+    let overlap=(0.32-d)/2;
+    a.x-=nx*overlap;a.z-=nz*overlap;
+    b.x+=nx*overlap;b.z+=nz*overlap;
+   }
+  }
+  a.mesh.position.x=a.x;
+  a.mesh.position.z=a.z;
+ }
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+ camera.aspect=container.clientWidth/container.clientHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(container.clientWidth,container.clientHeight);
+});
+</script>
+</body>
+</html>
